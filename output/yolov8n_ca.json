@@ -1,0 +1,9 @@
+{
+  "name": "yolov8n_ca",
+  "mAP50": 78.2,
+  "mAP50_95": 56.91,
+  "params_M": 3.03,
+  "gflops": 8.23,
+  "infer_ms": 8.74,
+  "fps": 114.4
+}

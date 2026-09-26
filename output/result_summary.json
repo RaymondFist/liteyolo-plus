@@ -1,0 +1,65 @@
+[
+  {
+    "name": "yolov8n_base",
+    "mAP50": 77.95,
+    "mAP50_95": 56.54,
+    "params_M": 3.01,
+    "gflops": 8.21,
+    "infer_ms": 7.58,
+    "fps": 132.0
+  },
+  {
+    "name": "yolov8n_dwconv",
+    "mAP50": 75.25,
+    "mAP50_95": 53.61,
+    "params_M": 2.63,
+    "gflops": 7.2,
+    "infer_ms": 8.87,
+    "fps": 112.8
+  },
+  {
+    "name": "yolov8n_att",
+    "mAP50": 77.57,
+    "mAP50_95": 56.29,
+    "params_M": 3.04,
+    "gflops": 8.21,
+    "infer_ms": 8.68,
+    "fps": 115.2
+  },
+  {
+    "name": "yolov8n_ca",
+    "mAP50": 78.2,
+    "mAP50_95": 56.91,
+    "params_M": 3.03,
+    "gflops": 8.23,
+    "infer_ms": 8.74,
+    "fps": 114.4
+  },
+  {
+    "name": "yolov8n_cbam",
+    "mAP50": 78.04,
+    "mAP50_95": 56.63,
+    "params_M": 3.03,
+    "gflops": 8.22,
+    "infer_ms": 8.95,
+    "fps": 111.8
+  },
+  {
+    "name": "liteyolo_plus",
+    "mAP50": 76.19,
+    "mAP50_95": 54.64,
+    "params_M": 2.65,
+    "gflops": 7.2,
+    "infer_ms": 9.89,
+    "fps": 101.1
+  },
+  {
+    "name": "yolov5n",
+    "mAP50": 75.32,
+    "mAP50_95": 52.9,
+    "params_M": 2.51,
+    "gflops": 7.2,
+    "infer_ms": 10.53,
+    "fps": 95.0
+  }
+]

@@ -1,0 +1,37 @@
+# Ablation 1: backbone C2f replaced by the depthwise-separable C2fDW
+# The head keeps its original C2f blocks, since those change the channel count.
+# Only identity-channel C2f blocks in the backbone can be swapped for C2fDW, as parse_model
+# requires custom modules to keep their input/output channel count unchanged.
+# parse_model forwards custom-module arguments as-is, so the channels below are the real
+# identity channels after width_multiple=0.25 scaling (make_divisible(target*0.25, 8)):
+# 128->32, 256->64, 512->128, 1024->256
+nc: 20
+depth_multiple: 0.33
+width_multiple: 0.25
+
+backbone:
+  - [-1, 1, Conv, [64, 3, 2]]      # 0-P1/2, 16 ch
+  - [-1, 1, Conv, [128, 3, 2]]     # 1-P2/4, 32 ch
+  - [-1, 3, C2fDW, [32, 32, 1, True]]
+  - [-1, 1, Conv, [256, 3, 2]]     # 3-P3/8, 64 ch
+  - [-1, 6, C2fDW, [64, 64, 1, True]]
+  - [-1, 1, Conv, [512, 3, 2]]     # 5-P4/16, 128 ch
+  - [-1, 6, C2fDW, [128, 128, 1, True]]
+  - [-1, 1, Conv, [1024, 3, 2]]    # 7-P5/32, 256 ch
+  - [-1, 3, C2fDW, [256, 256, 1, True]]
+  - [-1, 1, SPPF, [1024, 5]]       # 9
+
+head:
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]
+  - [[-1, 6], 1, Concat, [1]]
+  - [-1, 3, C2f, [512]]            # 12
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]
+  - [[-1, 4], 1, Concat, [1]]
+  - [-1, 3, C2f, [256]]            # 15
+  - [-1, 1, Conv, [256, 3, 2]]
+  - [[-1, 12], 1, Concat, [1]]
+  - [-1, 3, C2f, [512]]            # 18
+  - [-1, 1, Conv, [512, 3, 2]]
+  - [[-1, 9], 1, Concat, [1]]
+  - [-1, 3, C2f, [1024]]           # 21
+  - [[15, 18, 21], 1, Detect, [nc]]

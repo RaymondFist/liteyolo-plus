@@ -1,0 +1,9 @@
+{
+  "name": "yolov8n_cbam",
+  "mAP50": 78.04,
+  "mAP50_95": 56.63,
+  "params_M": 3.03,
+  "gflops": 8.22,
+  "infer_ms": 8.95,
+  "fps": 111.8
+}

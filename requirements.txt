@@ -1,0 +1,22 @@
+# LiteYOLO+ experiment dependencies
+# Python 3.8.10 (as measured in the cloud base environment; ultralytics 8.4.159 declares
+# requires-python>=3.8, so this fits)
+# ultralytics is pinned: all path resolution and custom-module behaviour was verified against
+# this version, so avoid upgrading it casually
+ultralytics==8.4.159
+# torch is pinned: the base environment already ships 2.0.0+cu118, and `==2.0.0` matches it
+# (PEP 440 ignores the local version segment), so pip will not reinstall or download it
+torch==2.0.0
+torchvision>=0.15.0
+# Do not install thop here. ultralytics depends on ultralytics-thop, whose profile() accepts
+# the stride/custom_ops arguments; the classic thop package shadows that module, so get_flops
+# raises and the error is silently swallowed by its `except Exception: return 0.0`, turning
+# every GFLOPs value into 0.0.
+numpy
+opencv-python>=4.6
+Pillow
+matplotlib
+pandas
+pyyaml
+tqdm
+requests
