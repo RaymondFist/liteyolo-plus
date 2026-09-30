@@ -20,3 +20,6 @@ pandas
 pyyaml
 tqdm
 requests
+# scipy is used by scripts/aggregate_seeds.py (t distribution for the confidence interval and
+# for the paired t-test over the seed repeats)
+scipy

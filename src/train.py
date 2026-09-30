@@ -44,6 +44,10 @@ def main():
     ap.add_argument("--imgsz", type=int, default=640)
     ap.add_argument("--device", default="0", help="GPU id or 'cpu'")
     ap.add_argument("--workers", type=int, default=8, help="Number of DataLoader workers")
+    ap.add_argument("--seed", type=int, default=0,
+                    help="Training seed. The single-run ablations keep the default 0; "
+                         "scripts/run_exp.py --seeds passes 0,1,2 for the repeat runs and puts "
+                         "the seed into the run name so the repeats stay side by side.")
     ap.add_argument("--cache", default="false", choices=["false", "ram", "disk"],
                     help="Image cache mode. false = re-decode every epoch (measured at under 10% "
                          "of epoch time); ram = decode once into memory (needs roughly 8-10GB "
@@ -89,6 +93,12 @@ def main():
         device=args.device,
         workers=args.workers,
         cache=cache,
+        # Seed for every random source ultralytics controls (weight initialisation, dataloader
+        # shuffling, augmentation). deterministic=True is already ultralytics' default; it is
+        # repeated here because repeat runs with different seeds are only comparable if nothing
+        # else in the workflow is left to chance.
+        seed=args.seed,
+        deterministic=True,
         # plots=False: skip rendering the confusion matrix, PR curves and val_batch previews
         # for the validation set at the end of training. All figures come from
         # scripts/figures.py and scripts/draw_arch.py, and producing them would mean another

@@ -2,9 +2,10 @@
 """
 Build comparison figures from the experiment results:
     figures/mAP50_comparison.png     mAP@0.5 per model (ablation + contrast)
+    figures/mAP50_delta.png          mAP@0.5 relative to the YOLOv8n baseline
     figures/params_gflops.png        params vs GFLOPs, dual axis
     figures/inference_speed.png      inference time and FPS
-    figures/train_curves/{name}.png  training curves per model (mAP and loss over epochs)
+    figures/train_curves/{name}.png  training curves per model (mAP and train/val losses)
 
 Inputs (run collect_results.py first):
     output/result_summary.json      aggregated final metrics
@@ -39,6 +40,7 @@ LABELS = {
     "yolov8n_ca": "+CA",
     "yolov8n_cbam": "+CBAM",
     "liteyolo_plus": "LiteYOLO+",
+    "yolov8n_scaled": "YOLOv8n-Scaled",
 }
 COLORS = {
     "yolov5n": "#9aa0a6",
@@ -48,6 +50,7 @@ COLORS = {
     "yolov8n_ca": "#7b5ea7",
     "yolov8n_cbam": "#b07aa1",
     "liteyolo_plus": "#c62828",
+    "yolov8n_scaled": "#4db6ac",
 }
 
 
@@ -77,6 +80,44 @@ def bar_mAP50(summary, out_fig):
     ax.set_ylabel("mAP@0.5 (%)")
     ax.set_ylim(0, max(vals) * 1.2 if vals else 100)
     ax.grid(axis="y", ls="--", alpha=0.4)
+    ax.set_axisbelow(True)
+    for s in ("top", "right"):
+        ax.spines[s].set_visible(False)
+    fig.tight_layout()
+    fig.savefig(out_fig)
+    plt.close(fig)
+    print(f"[figure] {out_fig}")
+
+
+def bar_mAP50_delta(summary, out_fig):
+    """Horizontal bars of each model's mAP@0.5 minus the YOLOv8n baseline."""
+    base = summary.get("yolov8n_base")
+    if not base or not base.get("mAP50"):
+        print("[skip] no yolov8n_base entry in the summary")
+        return
+    ref = base["mAP50"]
+    import numpy as np
+    names, deltas, colors = [], [], []
+    for n, d in summary.items():
+        if not d.get("mAP50"):
+            continue
+        names.append(LABELS.get(n, n))
+        deltas.append(d["mAP50"] - ref)
+        colors.append("#9aa0a6" if n == "yolov8n_base"
+                      else ("#c62828" if d["mAP50"] < ref else "#2f7ed8"))
+    y = np.arange(len(names))
+    fig, ax = plt.subplots(figsize=(7, 4.2), dpi=200)
+    bars = ax.barh(y, deltas, color=colors, alpha=0.85)
+    for b, v in zip(bars, deltas):
+        ax.text(v + (0.08 if v >= 0 else -0.08), b.get_y() + b.get_height() / 2,
+                f"{v:+.2f}", va="center",
+                ha="left" if v >= 0 else "right", fontsize=9)
+    ax.axvline(0, color="#444444", lw=1.0)
+    ax.set_yticks(y)
+    ax.set_yticklabels(names)
+    ax.invert_yaxis()
+    ax.set_xlabel(f"mAP@0.5 vs baseline ({ref:.2f}%) / percentage points")
+    ax.grid(axis="x", ls="--", alpha=0.4)
     ax.set_axisbelow(True)
     for s in ("top", "right"):
         ax.spines[s].set_visible(False)
@@ -173,24 +214,36 @@ def train_curve(name, runs_dir, out_fig):
         df.columns.str.contains("epoch")][0]
     epoch = df[epoch_col]
     map_col = [c for c in df.columns if "metrics/mAP50(B)" in c]
-    loss_cls = [c for c in df.columns if c.strip().endswith("cls_loss")]
-    loss_box = [c for c in df.columns if c.strip().endswith("box_loss")]
+
+    # results.csv carries train/* and val/* losses; select by prefix so the right-hand
+    # subplot shows all four curves instead of only the two training losses.
+    def _loss(split, kind):
+        return [c for c in df.columns if c.strip().startswith(f"{split}/")
+                and c.strip().endswith(f"{kind}_loss")]
 
     fig, axes = plt.subplots(1, 2, figsize=(10, 3.8), dpi=200)
     ax = axes[0]
     if map_col:
-        ax.plot(epoch, df[map_col[0]], color=COLORS.get(name, "#2f7ed8"))
+        m = df[map_col[0]]
+        ax.plot(epoch, m, color=COLORS.get(name, "#2f7ed8"))
+        # The dashed line marks the last logged epoch (results.csv). The value quoted in
+        # the paper is the best.pt re-validation, so the two differ slightly.
+        ax.axhline(m.iloc[-1], ls="--", lw=1.0, color="#888888")
+        ax.text(len(epoch) * 0.62, m.iloc[-1] + 0.004,
+                f"last epoch {m.iloc[-1] * 100:.2f}%", fontsize=8, color="#555555")
         ax.set_title(f"{LABELS.get(name, name)} mAP@0.5")
         ax.set_xlabel("epoch")
         ax.set_ylabel("mAP@0.5")
         ax.grid(ls="--", alpha=0.4)
     ax2 = axes[1]
-    if loss_cls:
-        ax2.plot(epoch, df[loss_cls[0]], label="cls_loss", alpha=0.8)
-    if loss_box:
-        ax2.plot(epoch, df[loss_box[0]], label="box_loss", alpha=0.8)
-    if loss_cls or loss_box:
-        ax2.set_title(f"{LABELS.get(name, name)} training loss")
+    for split, style in (("train", "-"), ("val", "--")):
+        for kind, color in (("cls", "#1f77b4"), ("box", "#ff7f0e")):
+            cols = _loss(split, kind)
+            if cols:
+                ax2.plot(epoch, df[cols[0]], style, color=color, lw=1.2,
+                         label=f"{split}/{kind}_loss")
+    if ax2.lines:
+        ax2.set_title(f"{LABELS.get(name, name)} training and validation loss")
         ax2.set_xlabel("epoch")
         ax2.set_ylabel("loss")
         ax2.legend(fontsize=8)
@@ -216,6 +269,7 @@ def main():
     # 1) summary metric bar charts
     summary = load_summary(os.path.dirname(args.summary))
     bar_mAP50(summary, os.path.join(args.out, "mAP50_comparison.png"))
+    bar_mAP50_delta(summary, os.path.join(args.out, "mAP50_delta.png"))
     bar_params_flops(summary, os.path.join(args.out, "params_gflops.png"))
     bar_speed(summary, os.path.join(args.out, "inference_speed.png"))
 

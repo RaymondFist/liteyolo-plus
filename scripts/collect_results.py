@@ -16,9 +16,10 @@ from collections import OrderedDict
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-# Expected experiment order (ablation, attention baselines, then reference models)
-ORDER = ["yolov8n_base", "yolov8n_dwconv", "yolov8n_att", "yolov8n_ca",
-         "yolov8n_cbam", "liteyolo_plus", "yolov5n"]
+# Expected experiment order (ablation, attention baselines, reference models, then the
+# compute-matched scaling baseline)
+ORDER = ["yolov8n_base", "yolov8n_dwconv", "yolov8n_att", "yolov8n_ca", "yolov8n_cbam",
+         "liteyolo_plus", "yolov8n_scaled", "yolov5n"]
 
 
 def main():

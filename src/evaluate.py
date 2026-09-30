@@ -11,13 +11,19 @@ Writes JSON to output/{name}.json:
       "params_M": float,    # in millions
       "gflops": float,
       "infer_ms": float,    # average per-frame inference time (ms)
-      "fps": float
+      "fps": float,
+      "precision": str      # "fp32" (default), "fp16" (--half) or "int8" (--int8)
     }
 
 Usage:
     python src/evaluate.py --name liteyolo_plus \
         --weights output/runs/liteyolo_plus/weights/best.pt \
         --data cfg/voc.yaml --device 0 --imgsz 640
+
+    # FP16, and INT8 through a TensorRT engine (both need CUDA). The output json is suffixed
+    # with the precision so the FP32 numbers stay untouched:
+    python src/evaluate.py --name liteyolo_plus --weights .../best.pt --half --device 0
+    python src/evaluate.py --name liteyolo_plus --weights .../best.pt --int8 --device 0
 """
 import argparse
 import json
@@ -42,6 +48,26 @@ def _abs(p):
     return p if os.path.isabs(p) else os.path.join(ROOT, p)
 
 
+def export_int8_engine(weights, data, imgsz, batch, device):
+    """Export (or reuse) a TensorRT INT8 engine next to `weights` and return its path.
+
+    INT8 export is post-training quantisation, so the calibration images come from the dataset
+    given by --data. dynamic=True keeps a batch of 1 usable for the single-frame timing loop
+    while the validation pass can still use `batch`: the engine is built with an optimisation
+    profile that spans both.
+    """
+    engine = os.path.splitext(weights)[0] + ".engine"
+    if os.path.exists(engine):
+        print(f"[int8] reusing {engine} (delete it to export again)")
+        return engine
+    print(f"[int8] exporting {engine}, calibration data {os.path.basename(data)}")
+    YOLO(weights).export(format="engine", int8=True, data=data, imgsz=imgsz,
+                         batch=batch, dynamic=True, device=device)
+    if not os.path.exists(engine):
+        raise RuntimeError(f"TensorRT export did not produce {engine}")
+    return engine
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", required=True, help="Experiment name")
@@ -54,22 +80,48 @@ def main():
                          "4952 validation images into 310 batches; mAP does not depend on batch "
                          "size, so 64 cuts the number of forward passes.")
     ap.add_argument("--out", default=os.path.join(ROOT, "output"))
+    ap.add_argument("--half", action="store_true",
+                    help="measure FP16 inference (CUDA only). Parameters and GFLOPs describe "
+                         "the network, not the numeric format, so they are unchanged and only "
+                         "the latency and mAP columns move.")
+    ap.add_argument("--int8", action="store_true",
+                    help="export a TensorRT INT8 engine and measure that. The quantisation is "
+                         "post-training, calibrated on the validation split taken from --data, "
+                         "so it needs TensorRT and CUDA. The engine is cached next to best.pt "
+                         "and reused on later calls; delete the .engine file to export again.")
+    ap.add_argument("--tag", default=None,
+                    help="suffix of the output json and of the validation run name. Defaults to "
+                         "fp16 / int8 when --half / --int8 is given, empty otherwise, so the "
+                         "FP32 result file is never overwritten by a lower-precision run.")
     args = ap.parse_args()
 
     args.out = _abs(args.out)
     os.makedirs(args.out, exist_ok=True)
     device = args.device
 
+    if args.half and args.int8:
+        print("[error] --half and --int8 are two separate measurements, pass one at a time.")
+        sys.exit(1)
+    if (args.half or args.int8) and device == "cpu":
+        print("[error] FP16 and INT8 both need CUDA; pass --device 0.")
+        sys.exit(1)
+    tag = args.tag if args.tag is not None else ("fp16" if args.half else "int8" if args.int8 else "")
+    res_name = f"{args.name}_{tag}" if tag else args.name
+
     # ---------- 1) mAP (validate on the requested device) ----------
     # resolve the dataset path to an absolute runtime yaml so ultralytics does not depend on
     # the CWD / datasets_dir
     data = resolve_data_yaml(_abs(args.data))
-    model = YOLO(args.weights)
+    # FP32 and FP16 validate the .pt; INT8 validates the exported engine instead
+    weighted = export_int8_engine(args.weights, data, args.imgsz, args.batch, device) \
+        if args.int8 else args.weights
+    model = YOLO(weighted)
     # batch=args.batch: ultralytics' val defaults to 16, needing 310 batches for the 4952
     # validation images; passing the training batch size of 64 drops that to 78 batches. mAP
     # is independent of batch size, so this only cuts forward passes.
     results = model.val(data=data, device=device, imgsz=args.imgsz, batch=args.batch,
-                        name=f"val_{args.name}", project=os.path.join(ROOT, "output", "runs"),
+                        half=args.half, name=f"val_{res_name}",
+                        project=os.path.join(ROOT, "output", "runs"),
                         exist_ok=True, plots=False)
     rd = results.results_dict
     # key names can vary across ultralytics versions, so fall back
@@ -80,6 +132,8 @@ def main():
     mAP50_95 *= 100.0
 
     # ---------- 2) parameters & GFLOPs (always on CPU for comparability and to avoid OOM) ----------
+    # measured from the FP32 checkpoint even under --half / --int8: the numeric format does not
+    # change the network, so these two columns stay comparable with the FP32 table
     cpu_model = YOLO(args.weights).model.cpu().eval()
     params_M = get_num_params(cpu_model) / 1e6
     gflops = float(get_flops(cpu_model, imgsz=args.imgsz))
@@ -95,8 +149,11 @@ def main():
     # ---------- 3) end-to-end inference time: use predict, not the low-level forward ----------
     # build the inference model on `device`, as in a real deployment
     dev = torch.device("cuda:0" if device != "cpu" else "cpu")
-    inf_model = YOLO(args.weights)
-    inf_model.model.to(dev).eval()
+    inf_model = YOLO(weighted)
+    if not args.int8:
+        # the torch model is moved to the measured device; an exported engine is already bound
+        # to the GPU it was built for
+        inf_model.model.to(dev).eval()
     if dev.type == "cuda":
         torch.cuda.empty_cache()
 
@@ -116,14 +173,17 @@ def main():
         # avoids the /255 fallback
         x = torch.rand(1, 3, args.imgsz, args.imgsz)
     n_run, warmup = 60, 10
+    # same call for every precision; half=False is the default and stays a no-op for FP32 and
+    # for the already-quantised engine
+    predict_kwargs = dict(imgsz=args.imgsz, conf=0.001, half=args.half, verbose=False)
     with torch.no_grad():
         for _ in range(warmup):
-            _ = inf_model.predict(x, imgsz=args.imgsz, conf=0.001, verbose=False)
+            _ = inf_model.predict(x, **predict_kwargs)
         if dev.type == "cuda":
             torch.cuda.synchronize()
         t0 = time.perf_counter()
         for _ in range(n_run):
-            _ = inf_model.predict(x, imgsz=args.imgsz, conf=0.001, verbose=False)
+            _ = inf_model.predict(x, **predict_kwargs)
         if dev.type == "cuda":
             torch.cuda.synchronize()
         total = time.perf_counter() - t0
@@ -131,15 +191,16 @@ def main():
     fps = 1000.0 / ms
 
     res = {
-        "name": args.name,
+        "name": res_name,
         "mAP50": round(mAP50, 2),
         "mAP50_95": round(mAP50_95, 2),
         "params_M": round(params_M, 2),
         "gflops": round(gflops, 2),
         "infer_ms": round(ms, 2),
         "fps": round(fps, 1),
+        "precision": tag or "fp32",
     }
-    out_path = os.path.join(args.out, f"{args.name}.json")
+    out_path = os.path.join(args.out, f"{res_name}.json")
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(res, f, ensure_ascii=False, indent=2)
     print(json.dumps(res, ensure_ascii=False, indent=2))

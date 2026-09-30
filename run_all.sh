@@ -157,9 +157,13 @@ fi
 V5N_OPTS=""
 BENCH_OPTS=""
 if [[ "$SKIP_TRAIN" == "0" ]]; then
-  log "[3/5] training + evaluation (ablation/control: 6 models + optional YOLOv5n)"
+  log "[3/5] training + evaluation (8 configurations: ablation/control + scaled baseline, plus optional YOLOv5n)"
   if [[ "$WITH_V5N" == "1" ]]; then V5N_OPTS="--with-v5n"; fi
   if [[ "$BENCHMARK" == "1" ]]; then BENCH_OPTS="--benchmark"; fi
+  # Re-pick the uniformly scaled YOLOv8n that matches LiteYOLO+'s compute budget and rewrite its
+  # yaml (nothing is trained here, the candidates are only instantiated). run_exp.py trains that
+  # yaml, so skipping this step would keep stale scale factors in the scaled baseline.
+  python scripts/scan_scale.py --write cfg/models/yolov8n_scaled.yaml
   # Clear the ultralytics dataset cache: its hash is based on "total bytes of labels + images"
   # plus the path. Rebuilt labels change the byte total and should invalidate it automatically,
   # but deleting it explicitly removes any uncertainty introduced by version differences.

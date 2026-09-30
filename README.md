@@ -33,7 +33,7 @@ liteyolo-plus/                 # project root
 │   │   └── VOCdevkit/               #       extracted raw data
 │   └── yolo/                        #   YOLO format (images/labels/train.txt/val.txt), generated automatically
 ├── src/                             # source code (training / evaluation / model definitions)
-├── scripts/                         # pipeline scripts (download/prepare/run/collect/figures/draw_arch/smoke_report)
+├── scripts/                         # pipeline scripts (download/prepare/scan_scale/run/collect/bench_speed/profile_ops/figures/draw_arch/smoke_report)
 ├── cfg/                             # configuration
 │   ├── models/                      #   model yaml files
 │   └── voc.yaml                     #   VOC data path configuration
@@ -60,8 +60,8 @@ the script):
 1. Download VOC2007+2012 (pjreddie mirror by default, with automatic fallback to the official
    source, checksum verification and resume support)
 2. Convert to YOLO format (`prepare_voc.py --skip-existing --jobs 8`)
-3. Train and evaluate the 6 ablation/control models (by default `--with-v5n` also adds a
-   YOLOv5n comparison baseline; turn it off with `--no-v5n`)
+3. Train and evaluate the ablation/control models (8 configurations; by default `--with-v5n`
+   also adds a YOLOv5n comparison baseline; turn it off with `--no-v5n`)
 4. Aggregate results (`collect_results.py` -> `output/result_summary.{csv,json}`)
 5. Generate comparison charts and architecture diagrams (`figures.py`, `draw_arch.py` ->
    `output/figures/*.png`)
@@ -101,7 +101,16 @@ Running the steps individually:
 python scripts/download_data.py
 python scripts/prepare_voc.py
 
-# (1) Run all ablation/control experiments (6 models: base -> dwconv -> att -> ca -> cbam -> liteyolo_plus)
+# (0b) Pick the uniformly scaled YOLOv8n that matches LiteYOLO+'s compute budget and write its
+#      yaml. Nothing is trained here: the script instantiates the candidates on the grid and
+#      prints parameter count, GFLOPs and C2f count next to the target, so it takes seconds.
+python scripts/scan_scale.py --write cfg/models/yolov8n_scaled.yaml
+
+# (1) The paper compares eight models trained under identical conditions: base -> dwconv -> att
+#     -> ca -> cbam -> liteyolo_plus -> yolov5n -> scaled, where yolov8n_scaled is the uniform
+#     scaling baseline at the same compute budget. All eight are trained and live in output/runs/.
+#     Running run_exp.py without --only retrains the seven registered configurations
+#     (add --with-v5n for YOLOv5n).
 python scripts/run_exp.py --epochs 150 --batch 64 --device 0
 
 # (1b, optional) Also train YOLOv5n as a lightweight detector baseline.
@@ -110,12 +119,40 @@ python scripts/run_exp.py --epochs 150 --batch 64 --device 0
 #      pretrained weights, which keeps the training conditions identical across models.
 python scripts/run_exp.py --with-v5n --epochs 150 --batch 64 --device 0
 
+# (1c) Dropped from the plan, deliberately absent here: the seed repeats, the two cross-factor
+#      cells (C2fDW backbone with CBAM / Coordinate Attention) and the FP16 / INT8 exports.
+#      Every model in the paper is reported from a single training run, so repeats are not
+#      needed for the comparison the paper makes. The one run that is still useful is the
+#      compute-matched baseline listed below.
+python scripts/run_exp.py --only yolov8n_scaled --epochs 150 --batch 64 --device 0
+#      scripts/run_remaining.sh full wraps this together with scan_scale.py and collect_results.py.
+#      aggregate_seeds.py stays in the repository for a future revision that reports dispersion;
+#      it is not part of the current results.
+
 # (2) Aggregate results into output/result_summary.csv and output/result_summary.json
 python scripts/collect_results.py
 
 # (3) Generate comparison charts (bar charts / comparison plots / training curves) into output/figures/
 python scripts/figures.py
 python scripts/draw_arch.py --out output/figures
+
+# (4) Latency and operator-level checks (replace the single-image timing of evaluate.py).
+#     bench_speed.py times many images over several rounds and reshuffles the model order in
+#     each round, so a drift of the GPU clock cannot masquerade as a model difference.
+#     profile_ops.py attributes the GPU time to groups of operators and counts how many
+#     convolution layers are depthwise / pointwise / standard.
+python scripts/bench_speed.py --images 50 --rounds 3 --device 0
+python scripts/profile_ops.py --frames 20 --device 0
+python scripts/profile_ops.py --details liteyolo_plus
+
+# (5) Lower-precision measurements (CUDA only). FP16 is measured in place; INT8 exports a
+#     TensorRT engine by post-training quantisation on the validation split and caches it next
+#     to best.pt (delete the .engine file to export again). Both write
+#     output/<name>_{fp16,int8}.json, so the FP32 table stays untouched.
+python src/evaluate.py --name liteyolo_plus \
+    --weights output/runs/liteyolo_plus/weights/best.pt --half --device 0
+python src/evaluate.py --name liteyolo_plus \
+    --weights output/runs/liteyolo_plus/weights/best.pt --int8 --device 0
 ```
 
 Single-model workflow (for debugging):
@@ -151,7 +188,7 @@ Once you are happy with the conclusion, clean up with:
 ## 5. Notes
 
 - The dataset and weights are large, so `.gitignore` excludes `data/`, `output/runs/`,
-  `output/smoke/` and `output/*.log` from version control.
+  `output/smoke/`, `output/prof/` and `output/logs/` from version control.
 - `evaluate.py` uses ultralytics' own `get_flops`/`get_num_params`, matching the official
   convention.
 - The training protocol is set explicitly in `src/train.py` to SGD (momentum 0.937), learning

@@ -54,6 +54,16 @@
     "fps": 101.1
   },
   {
+    "name": "yolov8n_scaled",
+    "mAP50": 76.27,
+    "mAP50_95": 55.04,
+    "params_M": 2.56,
+    "gflops": 7.25,
+    "infer_ms": 9.47,
+    "fps": 105.6,
+    "precision": "fp32"
+  },
+  {
     "name": "yolov5n",
     "mAP50": 75.32,
     "mAP50_95": 52.9,
