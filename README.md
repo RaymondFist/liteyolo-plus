@@ -1,202 +1,212 @@
-# liteyolo-plus: a lightweight object-detection experiment project
+# liteyolo-plus: a controlled evaluation of lightweight modules on YOLOv8n
 
-A lightweight YOLOv8 variant built for edge deployment.
+This project evaluates two lightweight modifications on YOLOv8n under one training and
+evaluation protocol:
 
-- Baseline: `YOLOv8n`
-- Main changes: a lightweight channel+spatial attention block (`LightAttention`) and a
-  depthwise-separable C2f (`C2fDW`)
-- Ablation chain: `yolov8n_base -> yolov8n_dwconv -> yolov8n_att -> liteyolo_plus`
-- Attention controls: `yolov8n_ca` (Coordinate Attention) and `yolov8n_cbam` (CBAM), used as
-  comparisons at the same accuracy level
-- Dataset: VOC2007 + VOC2012 (object detection, 20 classes)
+- **C2fDW**: a depthwise-separable C2f block that replaces the four identity-channel C2f
+  blocks in the backbone.
+- **LightAttention**: a lightweight channel-spatial attention block inserted on the three
+  neck branches that feed the detection heads (P3, P4 and P5).
+- **LiteYOLO+**: the combined configuration.
 
-## 1. Environment (AutoDL cloud server)
+The study measures accuracy, parameter count, computation, latency and operator composition.
+It does not claim an accuracy or latency advantage over a uniformly scaled YOLOv8n. The
+experiments use a server GPU (Tesla V100S, FP32). Embedded deployment, quantisation and
+hardware power are outside the scope.
 
-Target deployment directory: `/root/autodl-tmp/mypro/liteyolo-plus/`
+## Configurations
+
+| Name | Description |
+|---|---|
+| `yolov8n_base` | YOLOv8n baseline |
+| `yolov8n_dwconv` | C2fDW in the backbone |
+| `yolov8n_att` | LightAttention on P3, P4 and P5 |
+| `yolov8n_ca` | Coordinate Attention control at the same positions |
+| `yolov8n_cbam` | CBAM control at the same positions |
+| `liteyolo_plus` | C2fDW and LightAttention combined |
+| `yolov8n_scaled` | Uniformly scaled YOLOv8n at the same compute budget |
+| `yolov5n` | YOLOv5n reference detector |
+
+The eight configurations use the same dataset, training schedule and evaluation pipeline.
+The two attention controls use the same insertion points, the same number of modules and the
+same training configuration as LightAttention.
+
+## Protocol
+
+**Dataset.** PASCAL VOC 2007 and 2012, 20 classes; 16,551 training images and 4,952
+validation images.
+
+**Training.** 150 epochs, batch 64, input 640, SGD with learning rate 0.01, momentum 0.937,
+weight decay 0.0005, 3 warmup epochs, cosine schedule, mosaic disabled for the last 10
+epochs, no COCO pretrained weights. Seeds 0, 1 and 2.
+
+**Accuracy.** Mean and 95% confidence interval over the three seeds. Paired comparisons use
+the seed-matched runs and report the mean difference, its interval and a paired t-test.
+
+**Latency.** 50 images per round, 3 measured rounds after one warmup round, randomized model
+order in each round, batch 1, FP32, end-to-end `predict` with the default IoU and maximum
+detection settings. The benchmark reports the mean, standard deviation, minimum, maximum and
+the 50th, 90th and 99th percentiles, plus a bare-forward time without post-processing.
+
+**Operator composition.** `profile_ops.py` counts depthwise, pointwise and standard
+convolutions and groups the GPU time by operator.
+
+## Evidence files
+
+| File | Content |
+|---|---|
+| `output/seed_aggregate.csv` / `.json` | Per-seed results, mean, standard deviation, 95% confidence interval, paired difference and p-value |
+| `output/speed_bench.json` | Randomized-order latency benchmark |
+| `output/prof/*.json` | Operator counts and operator-level timing |
+| `output/paper_table.csv` / `.json` | Paper-facing table: three-seed accuracy, parameters, computation and benchmark latency |
+| `output/result_summary.csv` / `.json` | Seed-0 single-run summary with single-image timing; not the paper table |
+| `output/figures/` | Comparison figures and architecture diagrams |
+| `output/runs/<name>/` | Training logs, `args.yaml`, `results.csv` and weights for the seed-0 run |
+| `output/runs/<name>_s1`, `_s2` | Repeat runs for seeds 1 and 2 |
+
+`paper_table.py` combines `seed_aggregate.csv` (accuracy, parameters, computation) with
+`speed_bench.json` (latency). `figures.py` reads `paper_table.json` by default. The
+single-image timing in `evaluate.py` and `result_summary.csv` is a quick check and is not
+used in the paper table.
+
+## Environment
+
+Verified with Python 3.8.10, PyTorch 2.0.0, ultralytics 8.4.159 and CUDA 11.8. The project is
+self-contained; all paths are resolved from the project root.
 
 ```bash
-# An AutoDL PyTorch image (CUDA + PyTorch preinstalled) is recommended
 bash setup_env.sh
 ```
 
-The script installs the dependencies listed in `requirements.txt` and verifies that the GPU,
-torch and custom-module registration are all usable.
-
-## 2. Directory layout (self-contained, everything under the project root)
-
-```
-liteyolo-plus/                 # project root
-├── data/                            # all experiment data (generated automatically, not committed)
-│   ├── datasets/VOC/                #   raw VOC data (auto-downloaded or uploaded by hand)
-│   │   ├── .tar/                    #       raw tar archives (download directory used by the scripts)
-│   │   ├── *.tar                    #       you can also drop them here (manual upload; both places are recognised)
-│   │   └── VOCdevkit/               #       extracted raw data
-│   └── yolo/                        #   YOLO format (images/labels/train.txt/val.txt), generated automatically
-├── src/                             # source code (training / evaluation / model definitions)
-├── scripts/                         # pipeline scripts (download/prepare/scan_scale/run/collect/bench_speed/profile_ops/figures/draw_arch/smoke_report)
-├── cfg/                             # configuration
-│   ├── models/                      #   model yaml files
-│   └── voc.yaml                     #   VOC data path configuration
-├── output/                          # all experiment results (grouped into subdirectories)
-│   ├── runs/                        #   training output (best.pt, results.csv; one subdirectory per model)
-│   ├── figures/                     #   comparison charts and architecture diagrams
-│   └── result_summary.{csv,json}    #   aggregated results
-├── smoke_test.sh                    # smoke test (2x2 timing; run it before a full retrain)
-└── run_all.sh                       # full pipeline in one command
-```
-
-All data, source, configuration and results live under the same project root, with no external
-directory dependencies.
-
-## 3. Full pipeline in one command (recommended)
+## Full pipeline
 
 ```bash
 bash run_all.sh --epochs 150 --batch 64 --device 0
 ```
 
-The script runs the following steps in order (any of them can be skipped; see the comments in
-the script):
-0. Environment checks (Python / torch / ultralytics version gates plus custom-module registration)
-1. Download VOC2007+2012 (pjreddie mirror by default, with automatic fallback to the official
-   source, checksum verification and resume support)
-2. Convert to YOLO format (`prepare_voc.py --skip-existing --jobs 8`)
-3. Train and evaluate the ablation/control models (8 configurations; by default `--with-v5n`
-   also adds a YOLOv5n comparison baseline; turn it off with `--no-v5n`)
-4. Aggregate results (`collect_results.py` -> `output/result_summary.{csv,json}`)
-5. Generate comparison charts and architecture diagrams (`figures.py`, `draw_arch.py` ->
-   `output/figures/*.png`)
+The script runs the following steps:
 
-Existing data is detected automatically and skipped:
-- If `$DATA_ROOT/VOCdevkit/VOC{2007,2012}/JPEGImages` already holds images, download and
-  extraction are skipped.
-- If all three tar archives are in place (uploaded by hand to either `$DATA_ROOT/.tar/` or
-  `$DATA_ROOT/`), the download is skipped and only extraction runs.
-- If `$DATA_YOLO/` (`data/yolo`) holds the expected number of images, every label file maps to
-  an image, and fewer than 1% of the label files are empty, preprocessing is skipped.
-  Comparing file counts alone is not enough to decide this: a bad label conversion seen earlier
-  (truncated objects dropped by mistake) turned 31% of the labels into empty files while the
-  counts still matched the image count exactly, so the contents have to be checked as well.
+0. Environment and version checks, including custom-module registration and a GFLOPs check.
+1. Download VOC2007 and VOC2012 (mirror with official fallback, checksum verification and
+   resume support).
+2. Convert the annotations to YOLO format (`prepare_voc.py --skip-existing --jobs 8`).
+3. Train and evaluate the seed-0 runs, then the repeat runs for seeds 1 and 2.
+4. Aggregate the seeds (`aggregate_seeds.py`).
+5. Run the latency benchmark (`bench_speed.py --images 50 --rounds 3`).
+6. Run operator profiling (`profile_ops.py --frames 20`).
+7. Build `paper_table.csv` / `.json`, the figures and the architecture diagrams.
 
-### Uploading the data by hand (optional, instead of auto-download)
-
-To download the raw VOC data yourself and upload it, place the three tar archives in either of
-these locations (the scripts check both):
-
-```
-liteyolo-plus/data/datasets/VOC/.tar/     <- directory used by the download script
-liteyolo-plus/data/datasets/VOC/          <- manual uploads usually land here; also recognised
-    VOCtrainval_06-Nov-2007.tar   460,032,000 B
-    VOCtest_06-Nov-2007.tar       451,020,800 B
-    VOCtrainval_11-May-2012.tar   1,999,639,040 B
-```
-
-`data/yolo/` is produced by the scripts (extract the tars and convert to YOLO format), so you do
-not need to prepare it by hand. After uploading, just run `bash run_all.sh`: the script finds the
-tars, skips the download, extracts them and continues with the rest of the pipeline.
-
-Running the steps individually:
+Useful options:
 
 ```bash
-# (0) Download and prepare data (defaults to data/datasets/VOC and data/yolo inside the project; no paths needed)
-python scripts/download_data.py
-python scripts/prepare_voc.py
+bash run_all.sh --repeat-seeds ""          # seed 0 only
+bash run_all.sh --no-v5n                   # seven configurations, without YOLOv5n
+bash run_all.sh --skip-download --skip-prepare
+bash run_all.sh --skip-train               # evaluate existing weights and rebuild the tables
+bash run_all.sh --benchmark 1              # enable cudnn.benchmark
+```
 
-# (0b) Pick the uniformly scaled YOLOv8n that matches LiteYOLO+'s compute budget and write its
-#      yaml. Nothing is trained here: the script instantiates the candidates on the grid and
-#      prints parameter count, GFLOPs and C2f count next to the target, so it takes seconds.
+The repeat runs add two training runs per configuration. With eight configurations, the full
+protocol trains 24 models.
+
+## Individual steps
+
+```bash
+# Data
+python scripts/download_data.py
+python scripts/prepare_voc.py --skip-existing --jobs 8
+
+# Compute-matched baseline definition
 python scripts/scan_scale.py --write cfg/models/yolov8n_scaled.yaml
 
-# (1) The paper compares eight models trained under identical conditions: base -> dwconv -> att
-#     -> ca -> cbam -> liteyolo_plus -> yolov5n -> scaled, where yolov8n_scaled is the uniform
-#     scaling baseline at the same compute budget. All eight are trained and live in output/runs/.
-#     Running run_exp.py without --only retrains the seven registered configurations
-#     (add --with-v5n for YOLOv5n).
+# Seed 0, then repeats
 python scripts/run_exp.py --epochs 150 --batch 64 --device 0
+python scripts/run_exp.py --epochs 150 --batch 64 --device 0 --seeds 1,2
 
-# (1b, optional) Also train YOLOv5n as a lightweight detector baseline.
-#      It is trained from scratch with the yolov5n.yaml shipped inside the ultralytics
-#      package (no weights to download). Every model is trained from scratch without COCO
-#      pretrained weights, which keeps the training conditions identical across models.
-python scripts/run_exp.py --with-v5n --epochs 150 --batch 64 --device 0
-
-# (1c) Dropped from the plan, deliberately absent here: the seed repeats, the two cross-factor
-#      cells (C2fDW backbone with CBAM / Coordinate Attention) and the FP16 / INT8 exports.
-#      Every model in the paper is reported from a single training run, so repeats are not
-#      needed for the comparison the paper makes. The one run that is still useful is the
-#      compute-matched baseline listed below.
-python scripts/run_exp.py --only yolov8n_scaled --epochs 150 --batch 64 --device 0
-#      scripts/run_remaining.sh full wraps this together with scan_scale.py and collect_results.py.
-#      aggregate_seeds.py stays in the repository for a future revision that reports dispersion;
-#      it is not part of the current results.
-
-# (2) Aggregate results into output/result_summary.csv and output/result_summary.json
-python scripts/collect_results.py
-
-# (3) Generate comparison charts (bar charts / comparison plots / training curves) into output/figures/
-python scripts/figures.py
-python scripts/draw_arch.py --out output/figures
-
-# (4) Latency and operator-level checks (replace the single-image timing of evaluate.py).
-#     bench_speed.py times many images over several rounds and reshuffles the model order in
-#     each round, so a drift of the GPU clock cannot masquerade as a model difference.
-#     profile_ops.py attributes the GPU time to groups of operators and counts how many
-#     convolution layers are depthwise / pointwise / standard.
+# Aggregation and measurement
+python scripts/aggregate_seeds.py
 python scripts/bench_speed.py --images 50 --rounds 3 --device 0
 python scripts/profile_ops.py --frames 20 --device 0
-python scripts/profile_ops.py --details liteyolo_plus
 
-# (5) Lower-precision measurements (CUDA only). FP16 is measured in place; INT8 exports a
-#     TensorRT engine by post-training quantisation on the validation split and caches it next
-#     to best.pt (delete the .engine file to export again). Both write
-#     output/<name>_{fp16,int8}.json, so the FP32 table stays untouched.
-python src/evaluate.py --name liteyolo_plus \
-    --weights output/runs/liteyolo_plus/weights/best.pt --half --device 0
-python src/evaluate.py --name liteyolo_plus \
-    --weights output/runs/liteyolo_plus/weights/best.pt --int8 --device 0
+# Paper table and figures
+python scripts/collect_results.py          # seed-0 summary
+python scripts/paper_table.py              # paper-facing table
+python scripts/figures.py
+python scripts/draw_arch.py --out output/figures
 ```
 
-Single-model workflow (for debugging):
-```bash
-python src/train.py   --config cfg/models/yolov8n_base.yaml --epochs 150 --batch 64 --device 0
-python src/evaluate.py --name yolov8n_att --weights output/runs/yolov8n_att/weights/best.pt --device 0
-```
-
-### Smoke test (run it before a full retrain)
+Single-model workflow:
 
 ```bash
-bash smoke_test.sh                 # about 20 minutes
+python src/train.py --config cfg/models/yolov8n_base.yaml --epochs 150 --batch 64 --device 0
+python src/evaluate.py --name yolov8n_att \
+    --weights output/runs/yolov8n_att/weights/best.pt --device 0
 ```
 
-This runs a 2x2 timing matrix on the base model over `batch in {32,64} x cudnn.benchmark in
-{0,1}`, measuring seconds per epoch, peak memory and GPU utilisation for each combination. The
-full-retrain configuration is then picked from those numbers, so we don't spend a dozen hours on
-settings that were never validated. The script also rebuilds the labels (repairing empty ones),
-clears the old dataset cache, checks that the training protocol is applied as intended, and
-writes `output/smoke/summary.txt`.
+## Data layout
 
-Once you are happy with the conclusion, clean up with:
-`rm -rf output/runs/smoke_* output/smoke`
+```
+liteyolo-plus/
+├── data/
+│   ├── datasets/VOC/
+│   │   ├── .tar/                    download directory
+│   │   ├── *.tar                    manually uploaded archives are also recognised
+│   │   └── VOCdevkit/               extracted VOC data
+│   └── yolo/                        YOLO-format images, labels, train.txt and val.txt
+├── src/                             training, evaluation and model definitions
+├── scripts/                         data preparation, training, aggregation, measurement, figures
+├── cfg/models/                      model YAML files
+├── cfg/voc.yaml                     dataset paths
+└── output/                          runs, aggregate files, tables, figures and profiles
+```
 
-## 4. Output
+The three source archives are:
 
-- `output/runs/`: ultralytics training/validation output (per-epoch logs, best.pt, results.csv curves)
-- `output/`: aggregated experiment data (`result_summary.{csv,json}`)
-- `output/figures/`: comparison charts (mAP / parameter count / speed comparisons, per-model
-  training curves, architecture diagrams)
-- `cfg/models/`: model configs used for the ablations
+```
+VOCtrainval_06-Nov-2007.tar    460,032,000 B
+VOCtest_06-Nov-2007.tar        451,020,800 B
+VOCtrainval_11-May-2012.tar  1,999,639,040 B
+```
 
-## 5. Notes
+`data/yolo/` is generated by the preparation script. The script validates the number of
+images, the one-to-one match between images and labels, and the share of empty label files
+before it skips preparation.
 
-- The dataset and weights are large, so `.gitignore` excludes `data/`, `output/runs/`,
-  `output/smoke/`, `output/prof/` and `output/logs/` from version control.
-- `evaluate.py` uses ultralytics' own `get_flops`/`get_num_params`, matching the official
-  convention.
-- The training protocol is set explicitly in `src/train.py` to SGD (momentum 0.937), learning
-  rate 0.01, weight decay 0.0005, with linear warmup and cosine annealing. Do not go back to
-  leaving it unspecified: ultralytics defaults to `optimizer='auto'`, which on this dataset
-  selects MuSGD (lr=0.01, momentum=0.9), ignores lr0/momentum, and can leave different models on
-  different optimizers.
-- `cudnn.benchmark` is off by default (enable it with `--benchmark`). In practice it gave no
-  speedup, and it pushed the single-frame inference time of the final independent validation from
-  0.8/0.9 ms to 2.2/3.0 ms, so the convolution algorithms it picks are not trustworthy on this
-  machine.
+## Output
+
+- `output/seed_aggregate.csv` / `.json`: three-seed statistics.
+- `output/speed_bench.json`: latency benchmark.
+- `output/paper_table.csv` / `.json`: paper-facing table.
+- `output/figures/`: mAP comparison, mAP difference, parameter and computation comparison,
+  latency comparison, architecture diagrams and per-model training curves.
+- `output/runs/`: training output for each run.
+
+## Reproduction notes
+
+- The paper reports three seeds. The canonical run is seed 0 and uses the plain model names;
+  the repeats use `_s1` and `_s2`. `aggregate_seeds.py` treats a plain `<name>.json` as seed 0.
+- `result_summary.csv` is a seed-0 single-run view. It is not the source of the paper table.
+- `paper_table.csv` is the source for the paper's accuracy, parameter, computation and latency
+  values. The accuracy columns come from `seed_aggregate.csv`; the latency columns come from
+  `speed_bench.json`.
+- `evaluate.py` reports single-image timing. The paper uses the randomized benchmark in
+  `bench_speed.py`.
+- The training protocol is set explicitly in `src/train.py`: SGD, learning rate 0.01, momentum
+  0.937, weight decay 0.0005, 3 warmup epochs, cosine schedule, 150 epochs, batch 64 and input
+  640. The optimizer is not left to the ultralytics `auto` setting.
+- `cudnn.benchmark` is off by default. Enabling it increased single-frame latency on the
+  evaluation GPU.
+- The dataset and the weights are large. `.gitignore` excludes `data/`, `output/runs/`,
+  `output/smoke/` and `output/logs/`. `output/prof/*.json` is kept because it supports the
+  operator-count result.
+
+## Smoke test
+
+```bash
+bash smoke_test.sh
+```
+
+The script runs a 2x2 timing matrix on the baseline model over batch sizes 32 and 64 and
+`cudnn.benchmark` values 0 and 1. It records seconds per epoch, peak memory and GPU
+utilisation, rebuilds the labels, clears the dataset cache and writes
+`output/smoke/summary.txt`. Remove `output/smoke/` after the check.

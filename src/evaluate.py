@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-Evaluation entry point: report mAP, parameter count, GFLOPs and end-to-end
-per-frame inference time.
+Evaluation entry point: report mAP, parameter count, GFLOPs and a fixed-order
+single-image inference time.
+
+The latency table in the paper uses the randomized multi-image benchmark in
+scripts/bench_speed.py. The `infer_ms` value written here is a quick single-image check
+and is not the paper's latency measurement.
 
 Writes JSON to output/{name}.json:
     {
@@ -157,10 +161,9 @@ def main():
     if dev.type == "cuda":
         torch.cuda.empty_cache()
 
-    # The timing input has to be a real image: a torch.randn whose max value exceeds 1
-    # triggers ultralytics' "Dividing input by 255" fallback (70 WARNINGs per model, see
-    # run_all.log) and the model then sees a near-zero constant image, which is not what
-    # "end-to-end including pre/post-processing" is meant to measure.
+    # The timing input must be a real image. A torch.randn input whose maximum value exceeds
+    # 1 triggers ultralytics' "Dividing input by 255" fallback, and the model then sees a
+    # near-zero constant image, which does not measure end-to-end inference.
     x = None
     val_dir = os.path.join(ROOT, "data", "yolo", "images", "val")
     if os.path.isdir(val_dir):

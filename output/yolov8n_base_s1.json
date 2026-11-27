@@ -1,0 +1,10 @@
+{
+  "name": "yolov8n_base_s1",
+  "mAP50": 77.63,
+  "mAP50_95": 56.28,
+  "params_M": 3.01,
+  "gflops": 8.21,
+  "infer_ms": 9.08,
+  "fps": 110.2,
+  "precision": "fp32"
+}

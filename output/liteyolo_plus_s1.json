@@ -1,0 +1,10 @@
+{
+  "name": "liteyolo_plus_s1",
+  "mAP50": 75.49,
+  "mAP50_95": 54.01,
+  "params_M": 2.65,
+  "gflops": 7.2,
+  "infer_ms": 9.81,
+  "fps": 101.9,
+  "precision": "fp32"
+}

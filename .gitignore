@@ -1,10 +1,11 @@
 __pycache__/
 *.pyc
 
-# Large or regenerable experiment artifacts (the paper's evidence lives in
-# output/result_summary.* and output/figures/, which stay versioned).
+# Large or regenerable artifacts. The paper's evidence is kept in
+# output/seed_aggregate.*, output/speed_bench.json, output/paper_table.*,
+# output/prof/*.json and output/figures/.
 data/
 output/runs/
 output/smoke/
-output/prof/
 output/logs/
+output/*.log

@@ -1,0 +1,277 @@
+{
+  "name": "yolov8n_ca",
+  "device_ms_per_frame": 6.827,
+  "wall_ms_per_frame": 186.306,
+  "host_ms_per_frame": 179.479,
+  "categories_ms_per_frame": {
+    "other": 0.6419,
+    "memory": 0.1176,
+    "elementwise": 1.0059,
+    "convolution": 2.7293,
+    "activation": 1.5204,
+    "concat": 0.3079,
+    "pooling": 0.3335,
+    "upsample": 0.0275,
+    "normalisation": 0.012,
+    "nms_postprocess": 0.1305
+  },
+  "category_share_pct": {
+    "memory": 1.7,
+    "nms_postprocess": 1.9,
+    "convolution": 40.0,
+    "normalisation": 0.2,
+    "activation": 22.3,
+    "pooling": 4.9,
+    "upsample": 0.4,
+    "concat": 4.5,
+    "elementwise": 14.7,
+    "other": 9.4
+  },
+  "conv_layers": {
+    "depthwise": 0,
+    "pointwise": 34,
+    "standard": 39
+  },
+  "top_ops": [
+    {
+      "op": "aten::cudnn_convolution",
+      "group": "convolution",
+      "ms_per_frame": 1.9923,
+      "calls_per_frame": 73.0
+    },
+    {
+      "op": "cudnn_volta_scudnn_winograd_128x128_ldg1_ldg4_relu_tile148t_nt_v1",
+      "group": "activation",
+      "ms_per_frame": 0.8598,
+      "calls_per_frame": 32.0
+    },
+    {
+      "op": "void at::native::elementwise_kernel<128, 2, at::native::gpu_kernel_impl<at::native::CUDAFunctor_add<float> >(at::TensorIteratorBase&, at::native::CUDAFunctor_add<float> const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl<at::native::CUDAFunctor_add<float> >(at::TensorIteratorBase&, at::native::CUDAFunctor_add<float> const&)::{lambda(int)#1})",
+      "group": "elementwise",
+      "ms_per_frame": 0.3561,
+      "calls_per_frame": 75.0
+    },
+    {
+      "op": "aten::add_",
+      "group": "elementwise",
+      "ms_per_frame": 0.3454,
+      "calls_per_frame": 72.0
+    },
+    {
+      "op": "void implicit_convolve_sgemm<float, float, 128, 5, 5, 3, 3, 3, 1, false, false, true>(int, int, int, float const*, int, float*, float const*, kernel_conv_params, unsigned long long, int, float, float, int, float const*, float const*, bool, int, int)",
+      "group": "convolution",
+      "ms_per_frame": 0.2137,
+      "calls_per_frame": 4.8
+    },
+    {
+      "op": "aten::silu_",
+      "group": "activation",
+      "ms_per_frame": 0.2099,
+      "calls_per_frame": 57.0
+    },
+    {
+      "op": "void at::native::vectorized_elementwise_kernel<4, at::native::(anonymous namespace)::silu_kernel(at::TensorIteratorBase&)::{lambda()#1}::operator()() const::{lambda()#2}::operator()() const::{lambda(float)#1}, at::detail::Array<char*, 2> >(int, at::native::(anonymous namespace)::silu_kernel(at::TensorIteratorBase&)::{lambda()#1}::operator()() const::{lambda()#2}::operator()() const::{lambda(float)#1}, at::detail::Array<char*, 2>)",
+      "group": "activation",
+      "ms_per_frame": 0.2099,
+      "calls_per_frame": 57.0
+    },
+    {
+      "op": "aten::copy_",
+      "group": "other",
+      "ms_per_frame": 0.1752,
+      "calls_per_frame": 41.5
+    },
+    {
+      "op": "cudnn_volta_scudnn_128x32_sliced1x4_ldg4_relu_exp_medium_nhwc_tn_v1",
+      "group": "activation",
+      "ms_per_frame": 0.1629,
+      "calls_per_frame": 2.2
+    },
+    {
+      "op": "aten::cat",
+      "group": "concat",
+      "ms_per_frame": 0.1539,
+      "calls_per_frame": 24.8
+    },
+    {
+      "op": "aten::_adaptive_avg_pool2d",
+      "group": "pooling",
+      "ms_per_frame": 0.1419,
+      "calls_per_frame": 6.0
+    },
+    {
+      "op": "void at::native::(anonymous namespace)::adaptive_average_pool<float>(float*, float*, int, int, int, int, long, long, long)",
+      "group": "pooling",
+      "ms_per_frame": 0.1419,
+      "calls_per_frame": 6.0
+    },
+    {
+      "op": "void cudnn::winograd::generateWinogradTilesKernel<0, float, float>(cudnn::winograd::GenerateWinogradTilesParams<float, float>)",
+      "group": "other",
+      "ms_per_frame": 0.1415,
+      "calls_per_frame": 32.0
+    },
+    {
+      "op": "volta_sgemm_64x32_sliced1x4_nn",
+      "group": "convolution",
+      "ms_per_frame": 0.13,
+      "calls_per_frame": 8.8
+    },
+    {
+      "op": "volta_sgemm_128x32_nn",
+      "group": "convolution",
+      "ms_per_frame": 0.1175,
+      "calls_per_frame": 11.4
+    },
+    {
+      "op": "void at::native::(anonymous namespace)::CatArrayBatchedCopy<float, unsigned int, 4, 128, 1>(float*, at::native::(anonymous namespace)::CatArrInputTensorMetadata<float, unsigned int, 128, 1>, at::native::(anonymous namespace)::TensorSizeStride<unsigned int, 4u>, int, unsigned int)",
+      "group": "concat",
+      "ms_per_frame": 0.1109,
+      "calls_per_frame": 16.0
+    },
+    {
+      "op": "volta_sgemm_32x32_sliced1x4_nn",
+      "group": "convolution",
+      "ms_per_frame": 0.105,
+      "calls_per_frame": 7.4
+    },
+    {
+      "op": "Memcpy HtoD (Pageable -> Device)",
+      "group": "memory",
+      "ms_per_frame": 0.0997,
+      "calls_per_frame": 6.5
+    },
+    {
+      "op": "void precomputed_convolve_sgemm<float, 1024, 5, 5, 4, 3, 3, 1, false>(int, int, int, float const*, int, float*, float const*, kernel_conv_params, unsigned long long, int, float, float, int, bool, float const*, float const*, int*)",
+      "group": "convolution",
+      "ms_per_frame": 0.0929,
+      "calls_per_frame": 1.8
+    },
+    {
+      "op": "aten::add",
+      "group": "elementwise",
+      "ms_per_frame": 0.047,
+      "calls_per_frame": 14.5
+    },
+    {
+      "op": "aten::mul",
+      "group": "elementwise",
+      "ms_per_frame": 0.0388,
+      "calls_per_frame": 8.0
+    },
+    {
+      "op": "void at::native::elementwise_kernel<128, 2, at::native::gpu_kernel_impl<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#2}::operator()() const::{lambda()#7}::operator()() const::{lambda(float)#1}>(at::TensorIteratorBase&, at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#2}::operator()() const::{lambda()#7}::operator()() const::{lambda(float)#1} const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#2}::operator()() const::{lambda()#7}::operator()() const::{lambda(float)#1}>(at::TensorIteratorBase&, at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#2}::operator()() const::{lambda()#7}::operator()() const::{lambda(float)#1} const&)::{lambda(int)#1})",
+      "group": "other",
+      "ms_per_frame": 0.037,
+      "calls_per_frame": 9.0
+    },
+    {
+      "op": "void at::native::elementwise_kernel<128, 2, at::native::gpu_kernel_impl<at::native::BinaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> > >(at::TensorIteratorBase&, at::native::BinaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> > const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl<at::native::BinaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> > >(at::TensorIteratorBase&, at::native::BinaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> > const&)::{lambda(int)#1})",
+      "group": "elementwise",
+      "ms_per_frame": 0.0348,
+      "calls_per_frame": 7.0
+    },
+    {
+      "op": "void implicit_convolve_sgemm<float, float, 1024, 5, 5, 3, 3, 3, 1, false, false, true>(int, int, int, float const*, int, float*, float const*, kernel_conv_params, unsigned long long, int, float, float, int, float const*, float const*, bool, int, int)",
+      "group": "convolution",
+      "ms_per_frame": 0.0336,
+      "calls_per_frame": 0.8
+    },
+    {
+      "op": "void at::native::vectorized_elementwise_kernel<4, at::native::CUDAFunctor_add<float>, at::detail::Array<char*, 3> >(int, at::native::CUDAFunctor_add<float>, at::detail::Array<char*, 3>)",
+      "group": "elementwise",
+      "ms_per_frame": 0.0325,
+      "calls_per_frame": 10.0
+    },
+    {
+      "op": "aten::nonzero",
+      "group": "nms_postprocess",
+      "ms_per_frame": 0.0264,
+      "calls_per_frame": 2.0
+    },
+    {
+      "op": "aten::index",
+      "group": "other",
+      "ms_per_frame": 0.026,
+      "calls_per_frame": 4.0
+    },
+    {
+      "op": "aten::sigmoid",
+      "group": "activation",
+      "ms_per_frame": 0.0253,
+      "calls_per_frame": 7.0
+    },
+    {
+      "op": "void at::native::vectorized_elementwise_kernel<4, at::native::sigmoid_kernel_cuda(at::TensorIteratorBase&)::{lambda()#2}::operator()() const::{lambda()#2}::operator()() const::{lambda(float)#1}, at::detail::Array<char*, 2> >(int, at::native::sigmoid_kernel_cuda(at::TensorIteratorBase&)::{lambda()#2}::operator()() const::{lambda()#2}::operator()() const::{lambda(float)#1}, at::detail::Array<char*, 2>)",
+      "group": "activation",
+      "ms_per_frame": 0.0253,
+      "calls_per_frame": 7.0
+    },
+    {
+      "op": "void cudnn::ops::nchwToNhwcKernel<float, float, float, false, true, (cudnnKernelDataType_t)0>(cudnn::ops::nchw2nhwc_params_t<float>, float const*, float*)",
+      "group": "other",
+      "ms_per_frame": 0.0249,
+      "calls_per_frame": 4.4
+    },
+    {
+      "op": "aten::max_pool2d_with_indices",
+      "group": "pooling",
+      "ms_per_frame": 0.0249,
+      "calls_per_frame": 3.0
+    },
+    {
+      "op": "void at::native::(anonymous namespace)::max_pool_forward_nchw<float, float>(int, float const*, long, long, long, int, int, int, int, int, int, int, int, int, int, float*, long*)",
+      "group": "pooling",
+      "ms_per_frame": 0.0249,
+      "calls_per_frame": 3.0
+    },
+    {
+      "op": "cudnn_volta_scudnn_128x32_relu_small_nn_v1",
+      "group": "activation",
+      "ms_per_frame": 0.0246,
+      "calls_per_frame": 0.8
+    },
+    {
+      "op": "aten::sort",
+      "group": "nms_postprocess",
+      "ms_per_frame": 0.0238,
+      "calls_per_frame": 1.0
+    },
+    {
+      "op": "void at::native::index_elementwise_kernel<128, 4, at::native::gpu_index_kernel<at::native::index_kernel_impl<at::native::OpaqueType<4> >(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>)::{lambda(char*, char*, long)#1}>(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>, at::native::index_kernel_impl<at::native::OpaqueType<4> >(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>)::{lambda(char*, char*, long)#1} const&)::{lambda(int)#1}>(int, at::native::gpu_index_kernel<at::native::index_kernel_impl<at::native::OpaqueType<4> >(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>)::{lambda(char*, char*, long)#1}>(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>, at::native::index_kernel_impl<at::native::OpaqueType<4> >(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>)::{lambda(char*, char*, long)#1} const&)::{lambda(int)#1})",
+      "group": "other",
+      "ms_per_frame": 0.0204,
+      "calls_per_frame": 3.0
+    },
+    {
+      "op": "void gemmSN_NN_kernel<float, 256, 4, 2, 8, 4, 4, false, cublasGemvTensorStridedBatched<float const>, cublasGemvTensorStridedBatched<float const>, cublasGemvTensorStridedBatched<float> >(cublasGemmSmallNParams<cublasGemvTensorStridedBatched<float const>, cublasGemvTensorStridedBatched<float const>, cublasGemvTensorStridedBatched<float>, float>)",
+      "group": "convolution",
+      "ms_per_frame": 0.0201,
+      "calls_per_frame": 3.0
+    },
+    {
+      "op": "aten::div_",
+      "group": "elementwise",
+      "ms_per_frame": 0.0191,
+      "calls_per_frame": 5.0
+    },
+    {
+      "op": "void at::native::(anonymous namespace)::CatArrayBatchedCopy<float, unsigned int, 3, 128, 1>(float*, at::native::(anonymous namespace)::CatArrInputTensorMetadata<float, unsigned int, 128, 1>, at::native::(anonymous namespace)::TensorSizeStride<unsigned int, 4u>, int, unsigned int)",
+      "group": "concat",
+      "ms_per_frame": 0.017,
+      "calls_per_frame": 3.0
+    },
+    {
+      "op": "torchvision::nms",
+      "group": "nms_postprocess",
+      "ms_per_frame": 0.0168,
+      "calls_per_frame": 1.0
+    },
+    {
+      "op": "void vision::ops::(anonymous namespace)::nms_kernel_impl<float>(int, double, float const*, unsigned long long*)",
+      "group": "nms_postprocess",
+      "ms_per_frame": 0.0168,
+      "calls_per_frame": 1.0
+    }
+  ]
+}

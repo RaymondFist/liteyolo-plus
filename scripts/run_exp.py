@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-One-shot orchestration: train and evaluate the ablation/contrast models in sequence.
-    base -> dwconv -> att -> ca -> cbam -> liteyolo_plus -> dwconv_cbam -> dwconv_ca
+One-shot orchestration: train and evaluate the ablation and contrast models in sequence.
+    YOLOv8n, +C2fDW, +LightAttention, +Coordinate Attention, +CBAM, LiteYOLO+,
+    uniformly scaled YOLOv8n, and YOLOv5n.
 
 Usage:
     python scripts/run_exp.py --epochs 150 --batch 64 --device 0
@@ -9,7 +10,7 @@ Usage:
 Options:
     --skip-train    skip training (only re-evaluate the existing best.pt)
     --only base,att run only the given models (comma separated)
-    --seeds 0,1,2   train every experiment once per seed, named <name>_s<seed>
+    --seeds 1,2     train every experiment once per seed, named <name>_s<seed>
 """
 import argparse
 import os

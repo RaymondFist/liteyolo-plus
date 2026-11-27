@@ -3,8 +3,7 @@
 LightAttention - lightweight channel and spatial attention fusion.
 
 Goal: strengthen feature representation inside lightweight detectors such as
-YOLOv8, trading a small spatial-branch compute footprint for speed on edge
-deployments.
+YOLOv8, at a small spatial-branch compute cost.
 
 The design follows the same channel-then-spatial idea as CBAM/CA and differs
 from them in three ways:
@@ -18,10 +17,10 @@ from them in three ways:
 
 The bidirectional 1-D pooling is structurally close to Coordinate Attention;
 what differs here is the grouped bottleneck in the channel branch and the smaller
-spatial kernel. Under the single training run reported in the paper this module
-does not outperform either control: in the CA/CBAM ablations it lands within
-0.63 points of them at a slightly higher parameter count, and its compute
-advantage stays below the reporting precision of the figures.
+spatial kernel. Over the three seeds reported in the paper this module does not
+outperform either control: it stays within 0.60 points of Coordinate Attention and
+CBAM at a slightly higher parameter count, and its compute advantage is below the
+reporting precision of the tables.
 
 Input: (B, C, H, W)  Output: (B, C, H, W)
 """

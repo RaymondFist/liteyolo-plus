@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """
-C2fDW - depthwise-separable version of C2f (ablation 1: slim down the C2f
-bottleneck with separable convolutions).
+C2fDW - depthwise-separable version of C2f, the backbone-convolution variant of the
+study.
 
 YOLOv8 uses the C2f structure by default, and its Bottleneck stacks two 3x3 standard
 convolutions. Here the first 3x3 is replaced by a 1x1 convolution and the second by a
 depthwise-separable unit (3x3 depthwise + 1x1 pointwise), which cuts parameters and
-compute but reduces accuracy. Under the single training run reported in the paper this
-variant was also slower than the baseline on the measured GPU, so the compression did
-not translate into a speed gain in that setting.
+compute but reduces accuracy. Over the three seeds reported in the paper this variant
+is also slower than the baseline on the evaluation GPU, so the compression does not
+translate into a speed gain in this setting.
 
 Note: for compatibility with ultralytics' parse_model (custom modules take the
 `else: c2 = ch[f]` branch), this module keeps identity channels (c1 == c2). The

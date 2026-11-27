@@ -10,9 +10,9 @@ Inputs:
     <base>/runs/<arm>/results.csv    ultralytics training log (time column is cumulative seconds)
     <base>/smoke/gpu_<arm>.csv       nvidia-smi samples (utilization.gpu, memory.used)
 
-Two easy mistakes:
-  1) the time column has no fixed position in results.csv (observed in column 2, not the
-     last one), so it must be looked up by name;
+Two properties of results.csv matter here:
+  1) the time column has no fixed position (it sits in column 2 in the current format), so it
+     is looked up by name;
   2) time is cumulative, so only the difference between neighbouring rows is the duration
      of one epoch. Row 1 already carries the one-off cost before training (dataset scan,
      AMP check, cuDNN searching for the first algorithm), which means the first difference
@@ -145,10 +145,9 @@ def main():
         emit(f"  {a:<16} per-epoch seconds: {shown}{tail}   steady samples={len(d['use'])}"
              + (f"   GPU samples={d['n_gpu']}" if d["n_gpu"] else "   no GPU samples"))
 
-    # Reference arm = the combination actually configured in run_all.sh (batch=64 with
-    # benchmark off, so this must stay in sync with run_all.sh). The speedup and the
-    # "is it worth changing the config" call are both measured against it; if that arm is
-    # missing, the first available arm is used instead.
+    # Reference arm = the combination configured in run_all.sh (batch=64, benchmark off), so
+    # this must stay in sync with run_all.sh. The speedup and the verdict are measured against
+    # it; if that arm is missing, the first available arm is used instead.
     ref = None
     for a, d in res.items():
         if d["batch"] == 64 and d["bench"] == 0:

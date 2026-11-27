@@ -2,12 +2,12 @@
 """
 Search for a uniformly scaled YOLOv8n whose compute budget matches LiteYOLO+.
 
-LiteYOLO+ cuts parameters and GFLOPs by about 12%, but the comparison is missing a plain
-YOLOv8n shrunk by a similar amount, so the reported result cannot separate "the architectural
-changes helped" from "a smaller network helped". This script builds candidate models from the
-baseline yaml with different depth_multiple / width_multiple settings and prints their
-parameter count, GFLOPs and C2f count with the same ultralytics statistics used by
-src/evaluate.py. Nothing is trained, so the whole sweep takes seconds.
+LiteYOLO+ cuts parameters and GFLOPs by about 12%. The compute-matched baseline is a plain
+YOLOv8n scaled down to the same budget, so the comparison separates the effect of the
+architectural changes from the effect of a smaller network. This script builds candidate
+models from the baseline yaml with different depth_multiple / width_multiple settings and
+prints their parameter count, GFLOPs and C2f count with the same ultralytics statistics used
+by src/evaluate.py. Nothing is trained, so the whole sweep takes seconds.
 
 Note when reading the table: the repeat count of every C2f is max(round(n * depth), 1), so
 depth_multiple only changes the model at discrete thresholds. For this yaml 0.33, 0.30 and

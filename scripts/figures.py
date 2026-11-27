@@ -7,8 +7,9 @@ Build comparison figures from the experiment results:
     figures/inference_speed.png      inference time and FPS
     figures/train_curves/{name}.png  training curves per model (mAP and train/val losses)
 
-Inputs (run collect_results.py first):
-    output/result_summary.json      aggregated final metrics
+Inputs:
+    output/paper_table.json         three-seed accuracy and benchmark latency (preferred)
+    output/result_summary.json      seed-0 single-run summary (fallback)
     output/runs/<name>/results.csv  training curves (written by ultralytics)
 
 Usage:
@@ -55,9 +56,11 @@ COLORS = {
 
 
 def load_summary(out_dir):
-    p = os.path.join(out_dir, "result_summary.json")
+    paper = os.path.join(out_dir, "paper_table.json")
+    fallback = os.path.join(out_dir, "result_summary.json")
+    p = paper if os.path.exists(paper) else fallback
     if not os.path.exists(p):
-        print(f"[skip] {p} not found, run collect_results.py first")
+        print(f"[skip] {paper} and {fallback} not found; run paper_table.py first")
         return {}
     with open(p, encoding="utf-8") as f:
         data = json.load(f)
@@ -72,13 +75,18 @@ def bar_mAP50(summary, out_fig):
         colors.append(COLORS.get(n, "gray"))
     if not names:
         return
-    fig, ax = plt.subplots(figsize=(7, 4.2), dpi=200)
+    fig, ax = plt.subplots(figsize=(7.6, 4.4), dpi=200)
     bars = ax.bar(names, vals, color=colors, alpha=0.85)
     for b, v in zip(bars, vals):
         ax.text(b.get_x() + b.get_width() / 2, v + 0.2, f"{v:.1f}",
                 ha="center", va="bottom", fontsize=9)
     ax.set_ylabel("mAP@0.5 (%)")
     ax.set_ylim(0, max(vals) * 1.2 if vals else 100)
+    ax.tick_params(axis="x", labelsize=8)
+    for tick in ax.get_xticklabels():
+        tick.set_rotation(20)
+        tick.set_ha("right")
+        tick.set_rotation_mode("anchor")
     ax.grid(axis="y", ls="--", alpha=0.4)
     ax.set_axisbelow(True)
     for s in ("top", "right"):
@@ -116,6 +124,11 @@ def bar_mAP50_delta(summary, out_fig):
     ax.set_yticks(y)
     ax.set_yticklabels(names)
     ax.invert_yaxis()
+    # Pad both ends so the value labels stay inside the axes instead of running into the
+    # tick labels on the left.
+    lo, hi = min(deltas + [0.0]), max(deltas + [0.0])
+    pad = max(0.6, (hi - lo) * 0.25)
+    ax.set_xlim(lo - pad, hi + pad)
     ax.set_xlabel(f"mAP@0.5 vs baseline ({ref:.2f}%) / percentage points")
     ax.grid(axis="x", ls="--", alpha=0.4)
     ax.set_axisbelow(True)
@@ -138,7 +151,7 @@ def bar_params_flops(summary, out_fig):
     import numpy as np
     x = np.arange(len(names))
     w = 0.38
-    fig, ax = plt.subplots(figsize=(7, 4.2), dpi=200)
+    fig, ax = plt.subplots(figsize=(7.6, 4.6), dpi=200)
     b1 = ax.bar(x - w / 2, params, w, label="Params (M)", color="#2f7ed8", alpha=0.85)
     ax2 = ax.twinx()
     b2 = ax2.bar(x + w / 2, flops, w, label="GFLOPs", color="#c62828", alpha=0.85)
@@ -147,9 +160,14 @@ def bar_params_flops(summary, out_fig):
     for b, v in zip(b2, flops):
         ax2.text(b.get_x() + b.get_width() / 2, v + 0.1, f"{v:.2f}", ha="center", fontsize=8)
     ax.set_xticks(x)
-    ax.set_xticklabels(names)
+    ax.set_xticklabels(names, rotation=20, ha="right", rotation_mode="anchor", fontsize=8)
     ax.set_ylabel("Params (M)")
     ax2.set_ylabel("GFLOPs")
+    # Headroom so the legend and the value labels do not overlap the tallest bars.
+    if params:
+        ax.set_ylim(0, max(params) * 1.35)
+    if flops:
+        ax2.set_ylim(0, max(flops) * 1.35)
     ax.grid(axis="y", ls="--", alpha=0.3)
     h1, l1 = ax.get_legend_handles_labels()
     h2, l2 = ax2.get_legend_handles_labels()
@@ -164,14 +182,14 @@ def bar_speed(summary, out_fig):
     names, ms, fps = [], [], []
     for n, d in summary.items():
         names.append(LABELS.get(n, n))
-        ms.append(d.get("infer_ms", 0.0) or 0.0)
+        ms.append(d.get("latency_ms", d.get("infer_ms", 0.0)) or 0.0)
         fps.append(d.get("fps", 0.0) or 0.0)
     if not names:
         return
     import numpy as np
     x = np.arange(len(names))
     w = 0.38
-    fig, ax = plt.subplots(figsize=(7, 4.2), dpi=200)
+    fig, ax = plt.subplots(figsize=(7.6, 4.6), dpi=200)
     b1 = ax.bar(x - w / 2, ms, w, label="Inference (ms)", color="#8dbb31", alpha=0.85)
     ax2 = ax.twinx()
     b2 = ax2.bar(x + w / 2, fps, w, label="FPS", color="#ff7f0e", alpha=0.85)
@@ -180,9 +198,14 @@ def bar_speed(summary, out_fig):
     for b, v in zip(b2, fps):
         ax2.text(b.get_x() + b.get_width() / 2, v + 0.5, f"{v:.0f}", ha="center", fontsize=8)
     ax.set_xticks(x)
-    ax.set_xticklabels(names)
+    ax.set_xticklabels(names, rotation=20, ha="right", rotation_mode="anchor", fontsize=8)
     ax.set_ylabel("Inference (ms)")
     ax2.set_ylabel("FPS")
+    # Headroom so the legend and the value labels do not overlap the tallest bars.
+    if ms:
+        ax.set_ylim(0, max(ms) * 1.35)
+    if fps:
+        ax2.set_ylim(0, max(fps) * 1.35)
     ax.grid(axis="y", ls="--", alpha=0.3)
     h1, l1 = ax.get_legend_handles_labels()
     h2, l2 = ax2.get_legend_handles_labels()
@@ -258,7 +281,7 @@ def train_curve(name, runs_dir, out_fig):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="output/figures")
-    ap.add_argument("--summary", default="output/result_summary.json")
+    ap.add_argument("--summary", default="output/paper_table.json")
     ap.add_argument("--runs", default="output/runs")
     ap.add_argument("--models", default=None,
                     help="model names to plot training curves for (comma separated); all by default")

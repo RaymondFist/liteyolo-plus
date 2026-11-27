@@ -18,10 +18,9 @@
 #   bash run_all.sh --benchmark 1                 # enable cudnn.benchmark (off by default)
 #   bash run_all.sh --skip-download --skip-train  # only evaluate -> summarize -> plot
 #
-# Note: batch defaults to 64 rather than 32. ultralytics uses nbs=64 to drive gradient
-#     accumulation, so batch=32 accumulates over 2 steps and batch=64 over 1 step; both
-#     give the same effective batch size of 64, but the latter feeds more samples per
-#     forward pass and keeps the GPU busier (batch=32 peaked at only 6.63G/32G VRAM).
+# Note: batch defaults to 64. ultralytics uses nbs=64 to drive gradient accumulation:
+#     batch=32 accumulates over 2 steps and batch=64 over 1 step. Both give an effective
+#     batch size of 64, but batch=64 feeds more samples per forward pass.
 # =============================================================================
 set -euo pipefail
 
@@ -33,12 +32,11 @@ DEVICE=0
 WORKERS=8                       # DataLoader workers (AutoDL provides 10 vCPU)
 CACHE=false                     # image cache: false / ram / disk
 JOBS=8                          # parallel processes for VOC->YOLO preparation
-BENCHMARK=0                     # 1 = enable cudnn.benchmark before training. Smoke runs (2x2, 5 epochs
-                                # each) showed no speedup, and with it enabled the final standalone
-                                # verification went from 0.8/0.9ms to 2.2/3.0ms inference (~3x slower), so the
-                                # selected conv algorithms are unreliable on this machine (V100S + torch 2.0.0
-                                # + AMP). Off by default.
+BENCHMARK=0                     # 1 = enable cudnn.benchmark before training. It is off because the
+                                # benchmarked convolution algorithms increased single-frame latency on
+                                # the evaluation GPU (V100S, torch 2.0.0, AMP).
 WITH_V5N=1                      # 1 = also run YOLOv5n as a lightweight detector baseline
+REPEAT_SEEDS="1,2"              # extra seeds for the repeat runs; the plain run is seed 0
 SKIP_DOWNLOAD=0
 SKIP_PREPARE=0
 SKIP_TRAIN=0
@@ -61,6 +59,7 @@ while [[ $# -gt 0 ]]; do
     --jobs)       JOBS="$2";   shift 2;;
     --benchmark)  BENCHMARK="$2"; shift 2;;
     --no-v5n)     WITH_V5N=0;  shift;;
+    --repeat-seeds) REPEAT_SEEDS="$2"; shift 2;;
     --skip-download) SKIP_DOWNLOAD=1; shift;;
     --skip-prepare)  SKIP_PREPARE=1;  shift;;
     --skip-train)    SKIP_TRAIN=1;    shift;;
@@ -97,11 +96,10 @@ for t in "${TARS[@]}"; do
 done
 yolo_ready=0
 # Three checks: enough images, labels matching images one-to-one, and empty label files below 1%.
-# Comparing file counts alone is not enough: an older prepare_voc.py mistakenly filtered truncated
-# objects too, producing about 31% empty label files (counts matched the images exactly), so a
-# count-only check would call the data "ready" and keep the broken annotations. Under the correct
-# rule none of the three VOC subsets has an image whose objects are all difficult, so empty labels
-# should be 0.
+# File counts alone do not validate the annotations: truncated objects must be kept, and an
+# incorrect filter can produce many empty label files while the counts still match. Under the
+# correct rule none of the three VOC subsets has an image whose objects are all difficult, so
+# empty labels should be 0.
 if [[ -s "$DATA_YOLO/train.txt" ]] && [[ -s "$DATA_YOLO/val.txt" ]] && \
    [[ -d "$DATA_YOLO/images/train" ]] && [[ -d "$DATA_YOLO/labels/train" ]]; then
   n_img=$(ls -1 "$DATA_YOLO/images/train" 2>/dev/null | wc -l)
@@ -115,10 +113,10 @@ if [[ -s "$DATA_YOLO/train.txt" ]] && [[ -s "$DATA_YOLO/val.txt" ]] && \
   fi
 fi
 
-log "[0/5] environment self-check"
+log "[0/7] environment self-check"
 # Environment fingerprint and version gate: this project is verified on Python 3.8.10 /
 # PyTorch 2.0.0 / ultralytics 8.4.159. An AssertionError here means the script is running in a
-# different conda environment (e.g. comfyui); run conda activate base and try again.
+# different environment; activate the project environment and try again.
 python -c "import sys,torch,ultralytics; print('python',sys.executable,sys.version.split()[0],'| torch',torch.__version__,'| ultralytics',ultralytics.__version__,'| cuda',torch.cuda.is_available()); assert ultralytics.__version__=='8.4.159', 'ultralytics version mismatch (expected 8.4.159); run conda activate base first'; assert sys.version_info[:2]==(3,8), 'Python version mismatch (3.8.x required); run conda activate base first'"
 python -c "import sys; sys.path.insert(0,'.'); from src.models.registry import ensure_registered; ensure_registered(); from ultralytics.nn import modules as nn; print('custom modules registered:', all(k in dir(nn) for k in ('LightAttention','C2fDW','CoordAtt','CBAM')))"
 # GFLOPs dependency gate: the classic thop and ultralytics-thop share the same module name and
@@ -132,24 +130,24 @@ python -c "import sys; sys.path.insert(0,'.'); from src.models.registry import e
 
 if [[ "$SKIP_DOWNLOAD" == "1" || "$raw_ready" == "1" ]]; then
   if [[ "$SKIP_DOWNLOAD" == "0" ]]; then
-    log "[1/5] complete raw VOC data found at $DATA_ROOT, skipping download and extraction"
+    log "[1/7] complete raw VOC data found at $DATA_ROOT, skipping download and extraction"
   else
-    log "[1/5] --skip-download given, skipping"
+    log "[1/7] --skip-download given, skipping"
   fi
 elif [[ "$tar_ready" == "1" ]]; then
-  log "[1/5] tars already present ($DATA_ROOT/.tar/ or $DATA_ROOT/), extracting without downloading"
+  log "[1/7] tars already present ($DATA_ROOT/.tar/ or $DATA_ROOT/), extracting without downloading"
   python scripts/download_data.py --root "$DATA_ROOT" --mirror auto
 else
-  log "[1/5] downloading VOC2007+2012 (pjreddie mirror by default, automatic official fallback, byte checksum + resumable; tars go to the .tar subdirectory)"
+  log "[1/7] downloading VOC2007+2012 (pjreddie mirror by default, automatic official fallback, byte checksum + resumable; tars go to the .tar subdirectory)"
   python scripts/download_data.py --root "$DATA_ROOT" --mirror auto
 fi
 
 if [[ "$SKIP_PREPARE" == "1" ]]; then
-  log "[2/5] --skip-prepare given, skipping"
+  log "[2/7] --skip-prepare given, skipping"
 elif [[ "$yolo_ready" == "1" ]]; then
-  log "[2/5] complete YOLO data found at $DATA_YOLO, skipping preprocessing"
+  log "[2/7] complete YOLO data found at $DATA_YOLO, skipping preprocessing"
 else
-  log "[2/5] converting to YOLO format (train 16,551 / val 4,952, $JOBS parallel processes)"
+  log "[2/7] converting to YOLO format (train 16,551 / val 4,952, $JOBS parallel processes)"
   python scripts/prepare_voc.py --root "$DATA_ROOT" \
         --out "$DATA_YOLO" --skip-existing --jobs "$JOBS"
 fi
@@ -157,7 +155,7 @@ fi
 V5N_OPTS=""
 BENCH_OPTS=""
 if [[ "$SKIP_TRAIN" == "0" ]]; then
-  log "[3/5] training + evaluation (8 configurations: ablation/control + scaled baseline, plus optional YOLOv5n)"
+  log "[3/7] training + evaluation (seven ablation/control configurations plus YOLOv5n)"
   if [[ "$WITH_V5N" == "1" ]]; then V5N_OPTS="--with-v5n"; fi
   if [[ "$BENCHMARK" == "1" ]]; then BENCH_OPTS="--benchmark"; fi
   # Re-pick the uniformly scaled YOLOv8n that matches LiteYOLO+'s compute budget and rewrite its
@@ -171,20 +169,37 @@ if [[ "$SKIP_TRAIN" == "0" ]]; then
   python scripts/run_exp.py --epochs "$EPOCHS" --batch "$BATCH" \
         --imgsz "$IMGSZ" --device "$DEVICE" \
         --workers "$WORKERS" --cache "$CACHE" $BENCH_OPTS $V5N_OPTS
+  if [[ -n "$REPEAT_SEEDS" ]]; then
+    log "[3b/7] repeat runs for seeds $REPEAT_SEEDS"
+    python scripts/run_exp.py --epochs "$EPOCHS" --batch "$BATCH" \
+          --imgsz "$IMGSZ" --device "$DEVICE" \
+          --workers "$WORKERS" --cache "$CACHE" \
+          --seeds "$REPEAT_SEEDS" $BENCH_OPTS $V5N_OPTS
+  fi
 else
-  log "[3/5] skipping training, re-evaluating the existing best.pt only"
+  log "[3/7] skipping training, re-evaluating the existing best.pt only"
   python scripts/run_exp.py --skip-train --device "$DEVICE" $V5N_OPTS
 fi
 
-log "[4/5] summarizing results -> output/result_summary.{csv,json}"
-python scripts/collect_results.py
+log "[4/7] seed aggregation -> output/seed_aggregate.{csv,json}"
+python scripts/aggregate_seeds.py
 
-log "[5/5] generating comparison figures and architecture diagram -> output/figures/*.png"
+log "[5/7] latency benchmark -> output/speed_bench.json"
+python scripts/bench_speed.py --images 50 --rounds 3 --device "$DEVICE"
+
+log "[6/7] operator profiling -> output/prof/*.json"
+python scripts/profile_ops.py --frames 20 --device "$DEVICE"
+
+log "[7/7] paper table, figures and architecture diagram"
+python scripts/collect_results.py
+python scripts/paper_table.py
 python scripts/figures.py
 python scripts/draw_arch.py --out output/figures
 
 echo ""
 echo "================ pipeline complete ================"
-echo "  summary : $EXP_DIR/output/result_summary.json"
-echo "  figures : $EXP_DIR/output/figures/"
-echo "  curves  : $EXP_DIR/output/figures/train_curves/"
+echo "  seed aggregate : $EXP_DIR/output/seed_aggregate.csv"
+echo "  latency        : $EXP_DIR/output/speed_bench.json"
+echo "  paper table    : $EXP_DIR/output/paper_table.csv"
+echo "  figures        : $EXP_DIR/output/figures/"
+echo "  curves         : $EXP_DIR/output/figures/train_curves/"

@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # =============================================================================
-# LiteYOLO+ smoke test: a 2x2 timing experiment before the full retrain
-#   batch in {32, 64} x cudnn.benchmark in {0, 1}, N epochs each
-#   Measures s/epoch, peak VRAM and GPU utilization so the full configuration is
-#   chosen from a measured speedup, instead of spending another dozen hours on a
-#   configuration that was never verified.
+# LiteYOLO+ configuration check: a 2x2 timing matrix over
+#   batch in {32, 64} x cudnn.benchmark in {0, 1}, N epochs each.
+# Reports s/epoch, peak VRAM and GPU utilisation for the four combinations, which is the
+# basis for the batch size and cudnn.benchmark setting used by run_all.sh.
 #
 # Prerequisite: conda activate base (the script runs a version gate check)
 #
@@ -60,7 +59,7 @@ echo "  cgroup cpu.max    : $(cat /sys/fs/cgroup/cpu.max 2>/dev/null || echo 'no
 echo "  cgroup cfs_quota  : $(cat /sys/fs/cgroup/cpu/cpu.cfs_quota_us 2>/dev/null || echo 'not exposed (cgroup v2 environment)')"
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader | sed 's/^/  GPU               : /'
 
-log "[1/5] rebuild labels in parallel (also fixes the 31% empty labels) + clear the old dataset cache"
+log "[1/5] rebuild labels in parallel + clear the dataset cache"
 # First confirm VOCdevkit is really complete: both 2007 tars extract into the same VOC2007
 # directory, so image counts alone cannot tell whether only trainval was unpacked. The test
 # subset must be present, since it is the only source of the validation set.
@@ -80,11 +79,11 @@ if [[ "$n_empty" -ne 0 ]]; then
   echo "[fail] empty labels remain, so the filter rule did not take effect; aborting the smoke test."
   exit 1
 fi
-# The ultralytics dataset cache (labels/*.cache) is left over from the previous scan and must be
+# The ultralytics dataset cache (labels/*.cache) belongs to the previous label scan and must be
 # deleted. Version 8.4.159 hashes "total bytes of labels + images" plus the path; rebuilt labels
 # reset that byte total and should invalidate the cache automatically, but deleting it explicitly
-# removes any uncertainty from version differences. Otherwise the old cache may be reused and the
-# 31% empty labels may come back.
+# removes any uncertainty from version differences. Otherwise the old cache may be reused and
+# stale labels would be trained on.
 rm -f "$DATA_YOLO"/labels/*.cache
 echo "  cleared labels/*.cache"
 wc -l "$DATA_YOLO/train.txt" "$DATA_YOLO/val.txt" | sed 's/^/  sample index: /'
@@ -132,9 +131,8 @@ grep -c 'AMP: checks passed' "$SMOKE_DIR"/*.log 2>/dev/null || true
 log "[4/5] summary report -> output/smoke/summary.txt"
 python scripts/smoke_report.py --base output --out "$SMOKE_DIR/summary.txt"
 
-log "[5/5] next steps"
-echo "  1) Run the full retrain with the configuration chosen in the verdict above (batch=64 with benchmark off by default)."
-echo "  2) Once confirmed, clean up the smoke artifacts: rm -rf output/runs/smoke_* output/smoke"
-echo "  3) Full retrain: bash run_all.sh --skip-download"
+log "[5/5] full run and cleanup"
+echo "  full run with the reference configuration: bash run_all.sh --skip-download"
+echo "  remove the smoke artifacts when they are no longer needed: rm -rf output/runs/smoke_* output/smoke"
 echo ""
 echo "================ smoke test complete ================"

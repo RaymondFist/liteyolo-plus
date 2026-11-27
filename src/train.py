@@ -39,15 +39,13 @@ def main():
                     help="Per-GPU batch size. ultralytics uses nbs=64 for gradient accumulation: "
                          "batch=32 accumulates 2 steps for an effective batch of 64, while batch=64 "
                          "accumulates 1 step and keeps the same effective batch but processes more "
-                         "samples per forward pass, giving better GPU utilisation (the earlier "
-                         "batch=32 run peaked at only 6.63G of 32G VRAM).")
+                         "samples per forward pass.")
     ap.add_argument("--imgsz", type=int, default=640)
     ap.add_argument("--device", default="0", help="GPU id or 'cpu'")
     ap.add_argument("--workers", type=int, default=8, help="Number of DataLoader workers")
     ap.add_argument("--seed", type=int, default=0,
-                    help="Training seed. The single-run ablations keep the default 0; "
-                         "scripts/run_exp.py --seeds passes 0,1,2 for the repeat runs and puts "
-                         "the seed into the run name so the repeats stay side by side.")
+                    help="Training seed. The canonical run uses 0; scripts/run_exp.py --seeds 1,2 "
+                         "adds the repeat runs and puts the seed into the run name.")
     ap.add_argument("--cache", default="false", choices=["false", "ram", "disk"],
                     help="Image cache mode. false = re-decode every epoch (measured at under 10% "
                          "of epoch time); ram = decode once into memory (needs roughly 8-10GB "
@@ -58,8 +56,8 @@ def main():
                     help="Enable torch.backends.cudnn.benchmark. With a fixed 640x640 input cuDNN "
                          "benchmarks and picks the fastest convolution algorithm, which can raise "
                          "throughput; ultralytics 8.4.159 leaves it off by default because of "
-                         "AutoBatch. In this project enabling it gave no speedup and longer "
-                         "inference, so it stays off by default.")
+                         "AutoBatch. It stays off here because enabling it increased single-frame "
+                         "latency on the evaluation GPU.")
     args = ap.parse_args()
 
     # ultralytics accepts False / "ram" / "disk" for cache; the string "false" is truthy, so convert
@@ -105,14 +103,21 @@ def main():
         # full pass over the 4952 validation images.
         plots=False,
         # Training protocol pinned explicitly (SGD / momentum 0.937 / lr 0.01 / weight decay
-        # 0.0005 / linear warmup + cosine annealing):
+        # 0.0005 / 3 warmup epochs / cosine annealing):
         #   with optimizer unset ultralytics defaults to 'auto', which picks an optimizer from
-        #   model size and iteration count. On this dataset it chose MuSGD(lr=0.01, momentum=0.9)
-        #   and ignored lr0 and momentum; because the choice also varies with the iteration
-        #   count, different models could end up with different optimizers and break the
-        #   "identical training config for every model" premise. SGD is set explicitly here.
-        #   cos_lr defaults to false (linear decay); cosine annealing is enabled.
+        #   model size and iteration count. That choice can differ across models and breaks the
+        #   "identical training config for every model" premise. SGD and the numeric values are
+        #   set here so the protocol does not depend on ultralytics defaults.
         optimizer="SGD",
+        lr0=0.01,
+        lrf=0.01,
+        momentum=0.937,
+        weight_decay=0.0005,
+        warmup_epochs=3.0,
+        warmup_momentum=0.8,
+        warmup_bias_lr=0.1,
+        nbs=64,
+        close_mosaic=10,
         cos_lr=True,
         name=name,
         project=runs_dir,

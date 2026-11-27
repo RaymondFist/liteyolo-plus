@@ -1,0 +1,10 @@
+{
+  "name": "yolov5n_s2",
+  "mAP50": 74.89,
+  "mAP50_95": 52.74,
+  "params_M": 2.51,
+  "gflops": 7.2,
+  "infer_ms": 11.38,
+  "fps": 87.9,
+  "precision": "fp32"
+}

@@ -7,8 +7,8 @@ Original paper: Hou Q, Zhou D, Feng J. Coordinate Attention for Efficient Mobile
 Network Design. CVPR 2021, pp. 13713-13722.
 
 This is not a modified component of this project; it is the same-family attention
-baseline for the ablation, which answers whether LightAttention is actually
-cheaper in parameters and compute than a mainstream lightweight attention.
+baseline, which measures whether LightAttention is cheaper in parameters and compute
+than a mainstream lightweight attention.
 Implementation follows the original paper:
   1) 1-D global average pooling along width and height gives (B,C,H,1) and (B,C,1,W);
   2) the two are concatenated along the spatial dim, reduced by a 1x1 convolution

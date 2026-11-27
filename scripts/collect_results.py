@@ -1,8 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-Collect the evaluation results from output/*.json and write:
-    output/result_summary.csv    per-model metric summary
+Collect the seed-0 evaluation results from output/<name>.json and write:
+    output/result_summary.csv    single-run metric summary (seed 0)
     output/result_summary.json
+
+This file is a quick single-run view. The paper-facing table, which uses the three-seed
+mean and the benchmark latency, is written by scripts/paper_table.py.
 
 Usage:
     python scripts/collect_results.py

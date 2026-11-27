@@ -40,7 +40,7 @@ from ultralytics import YOLO  # noqa: E402
 
 DEFAULT_NAMES = [
     "yolov8n_base", "yolov8n_dwconv", "yolov8n_att", "yolov8n_ca", "yolov8n_cbam",
-    "liteyolo_plus", "yolov8n_dwconv_cbam", "yolov8n_dwconv_ca", "yolov5n",
+    "liteyolo_plus", "yolov8n_scaled", "yolov5n",
 ]
 
 # Ordered: the first pattern found anywhere in the op name wins, so the more specific

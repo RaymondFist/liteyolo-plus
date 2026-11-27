@@ -2,24 +2,22 @@
 """
 Aggregate the seed-repeat runs into mean +- standard deviation and a paired comparison.
 
-Every configuration in the paper was trained once, so a gap of a few tenths of a point cannot
-be told apart from training noise. This script reads the per-run results written by
-src/evaluate.py (output/<name>_s<seed>.json, produced by `scripts/run_exp.py --seeds 0,1,2`),
-groups them by configuration and reports, per metric:
+Each configuration is trained with seeds 0, 1 and 2. The script reads the per-run results
+written by src/evaluate.py (output/<name>_s<seed>.json, produced by
+`scripts/run_exp.py --seeds 1,2`), groups them by configuration and reports, per metric:
 
   - mean, sample standard deviation s (n-1 divisor) and the 95% confidence interval of the mean;
   - for one chosen metric, a paired t-test against a baseline configuration over the seeds the
     two have in common (all models are evaluated on the same 4952 validation images, so the
     runs are paired by seed), together with the mean difference and its 95% interval.
 
-n is 3 by default, i.e. 2 degrees of freedom, which is very low power: a p-value above 0.05
-does not mean the two configurations are equivalent, and a p-value below it does not turn a
-point estimate into an ordering. Read the table mainly through the overlap of the +- std
-intervals; the test is reported because it was asked for, not because n=3 can settle it.
+With n=3 (2 degrees of freedom) the intervals are descriptive and the paired test has low power.
+A p-value above 0.05 does not establish equivalence, and a p-value below 0.05 does not establish
+an ordering. Read the table mainly through the overlap of the confidence intervals.
 
 A plain output/<name>.json counts as that configuration's seed-0 run, because src/train.py
 defaults to --seed 0 and the runs trained before the repeats carry seed: 0 in their args.yaml;
-the repeats only have to fill seeds 1 and 2 for those.
+the repeats fill seeds 1 and 2 for those.
 
 Writes output/seed_aggregate.csv and output/seed_aggregate.json.
 
@@ -46,9 +44,8 @@ except ImportError:  # scipy is in requirements.txt; the base image may still la
     sys.exit(1)
 
 # Same order as scripts/collect_results.py, so the tables line up row by row.
-ORDER = ["yolov8n_base", "yolov8n_dwconv", "yolov8n_att", "yolov8n_dwconv_cbam",
-         "yolov8n_dwconv_ca", "yolov8n_ca", "yolov8n_cbam", "liteyolo_plus",
-         "yolov8n_scaled", "yolov5n"]
+ORDER = ["yolov8n_base", "yolov8n_dwconv", "yolov8n_att", "yolov8n_ca",
+         "yolov8n_cbam", "liteyolo_plus", "yolov8n_scaled", "yolov5n"]
 
 RUN_RE = re.compile(r"^(.+)_s(\d+)\.json$")
 

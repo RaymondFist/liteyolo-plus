@@ -69,8 +69,8 @@ def xml_to_yolo(ann_xml, jpg_path, out_label):
 
     Labels are deliberately excluded from --skip-existing: they are derived straight from
     the XML, are small, and cost far less to rebuild than copying an image, while skipping
-    them would keep stale labels after any fix to the rule above (which is how a batch of
-    labels with 31% empty files survived in the past). Image copies stay skippable.
+    them would keep stale labels after any change to the rule above. Image copies stay
+    skippable.
     """
     W, H = img_size(jpg_path)
     tree = ET.parse(ann_xml)

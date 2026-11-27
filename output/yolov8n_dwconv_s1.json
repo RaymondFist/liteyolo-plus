@@ -1,0 +1,10 @@
+{
+  "name": "yolov8n_dwconv_s1",
+  "mAP50": 75.22,
+  "mAP50_95": 53.73,
+  "params_M": 2.63,
+  "gflops": 7.2,
+  "infer_ms": 11.2,
+  "fps": 89.3,
+  "precision": "fp32"
+}

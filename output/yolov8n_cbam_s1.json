@@ -1,0 +1,10 @@
+{
+  "name": "yolov8n_cbam_s1",
+  "mAP50": 77.67,
+  "mAP50_95": 56.45,
+  "params_M": 3.03,
+  "gflops": 8.22,
+  "infer_ms": 10.11,
+  "fps": 98.9,
+  "precision": "fp32"
+}
